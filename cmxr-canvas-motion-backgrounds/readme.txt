@@ -2,8 +2,8 @@
 Contributors: expoxr
 Tags: animation, canvas, background, shapes, elementor
 Requires at least: 6.0
-Tested up to: 7.0
-Stable tag: 1.3.0
+Tested up to: 7.1
+Stable tag: 1.3.1
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -98,6 +98,20 @@ Up to 20 shapes per animation.
 
 == Changelog ==
 
+= 1.3.1 =
+* Fixed Firefox blur and blend rendering by compositing bounded cached sprites without canvas filters on the visible canvas.
+* Added adaptive 60/45/30 FPS quality, DPR and canvas-pixel budgets, resize coalescing, and lifecycle recovery.
+* Improved Safari performance and scheduler isolation for pages with many animated elements.
+* Fixed zero interaction values, procedural DPR handling, preview rebuilds, admin request races, REST errors, and object permissions.
+* Added graceful fallbacks for unavailable animation, observer, filter, blend, and Canvas APIs.
+* Fixed a dead Export button on the Debug screen and a missing "Settings saved." confirmation.
+* Fixed fatal errors on PHP 8 when importing or duplicating an animation with malformed configuration data.
+* Fixed animations continuing to render on the front end for up to an hour after being trashed or unpublished.
+* Fixed pacing on high-refresh displays: 144Hz and 90Hz screens rendered at 48 and 45 FPS while targeting 60.
+* Fixed pointer smoothing slowing down when the adaptive quality ladder dropped the frame rate, and reduced stepping in animated blob, wave-line, and gradient shapes.
+* Raised the maximum global Speed from 5 to 10, enforced the 20-shape limit in the editor, and fixed shape ID collisions for shapes added in the same millisecond.
+* Reduced per-frame work: cached gradients and viewport reads, and removed duplicate renders while dragging editor sliders.
+
 = 1.3.0 =
 * Added a per-animation Anchor point (3x3 grid) so shape positions can be measured from any corner or edge of the container; defaults to top-left so existing animations are unchanged.
 * Anchor-dependent px position range: a shape axis anchored to center spans ±2000px (full-4K travel, slider centered on 0), while an edge-anchored axis is limited to ±500px. Switching the anchor re-ranges the sliders and clamps px values into the new range.
@@ -142,6 +156,9 @@ Minor fixes and improvements.
 * WordPress 6.0+ and PHP 7.4+ compatible
 
 == Upgrade Notice ==
+
+= 1.3.1 =
+Improves Firefox and Safari rendering, performance, lifecycle reliability, and WordPress error handling. No migration or manual steps are required.
 
 = 1.3.0 =
 Adds a per-animation anchor point and an Interaction "Off" option, and fixes px/vw/vh sizing and positioning. Existing animations are unchanged (they use the top-left anchor). No manual upgrade steps required.

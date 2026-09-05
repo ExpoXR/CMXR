@@ -33,7 +33,11 @@
 	<?php endif; ?>
 
 	<div class="cmxr-page-card">
-		<?php settings_errors( 'cmxr_settings_group' ); ?>
+		<?php
+		// Core registers the "Settings saved." notice under the 'general' slug, not under
+		// the option-group slug — filtering by 'cmxr_settings_group' would print nothing.
+		settings_errors();
+		?>
 		<form method="post" action="options.php" class="cmxr-settings-form">
 			<?php settings_fields( 'cmxr_settings_group' ); ?>
 			<?php do_settings_sections( 'cmxr-settings' ); ?>

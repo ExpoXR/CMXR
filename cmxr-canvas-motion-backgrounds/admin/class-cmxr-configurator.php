@@ -11,7 +11,14 @@ class CMXR_Configurator {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display param, absint sanitizes.
 		$post_id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
 		$post    = $post_id ? get_post( $post_id ) : null;
-		$is_new  = ! $post || $post->post_type !== 'cmxr_animation';
+		if ( $post_id && ( ! $post || 'cmxr_animation' !== $post->post_type ) ) {
+			wp_die( esc_html__( 'Animation not found.', 'cmxr-canvas-motion-backgrounds' ), '', array( 'response' => 404 ) );
+		}
+		if ( $post && ! current_user_can( 'edit_post', $post->ID ) ) {
+			wp_die( esc_html__( 'You do not have permission to edit this animation.', 'cmxr-canvas-motion-backgrounds' ), '', array( 'response' => 403 ) );
+		}
+		// A wrong post_type already died with a 404 above, so $post alone decides this.
+		$is_new  = ! $post;
 		$config  = array();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only screen choice.
 		$legacy_new = ! empty( $_GET['legacy'] );
@@ -48,6 +55,14 @@ class CMXR_Configurator {
 			);
 		}
 
+		if ( ! $is_new && 2 === (int) ( $config['config_version'] ?? 1 ) ) {
+			$template_definition = CMXR_Template_Registry::definition( $config['template_slug'] ?? '' );
+			include CMXR_PLUGIN_DIR . 'templates/admin/configurator-procedural.php';
+			return;
+		}
+
+		// Only the legacy layered-shapes editor renders a device frame, so build the
+		// breakpoint list after the procedural screen has already returned.
 		$breakpoints = array(
 			array( 'key' => 'mobile',  'label' => 'Mobile',  'w' => 375,  'h' => 667  ),
 			array( 'key' => 'tablet',  'label' => 'Tablet',  'w' => 768,  'h' => 1024 ),
@@ -58,12 +73,6 @@ class CMXR_Configurator {
 			$bp_md = (int) get_option( 'elementor_viewport_md', 768  );
 			$breakpoints[2]['w'] = $bp_lg;
 			$breakpoints[1]['w'] = $bp_md;
-		}
-
-		if ( ! $is_new && 2 === (int) ( $config['config_version'] ?? 1 ) ) {
-			$template_definition = CMXR_Template_Registry::definition( $config['template_slug'] ?? '' );
-			include CMXR_PLUGIN_DIR . 'templates/admin/configurator-procedural.php';
-			return;
 		}
 
 		include CMXR_PLUGIN_DIR . 'templates/admin/configurator.php';

@@ -14,7 +14,9 @@ $cmxr_get = static function ( $path, $fallback = '' ) use ( $config ) {
 		if ( ! is_array( $value ) || ! array_key_exists( $key, $value ) ) return $fallback;
 		$value = $value[ $key ];
 	}
-	return $value;
+	// Coalesce nulls too: sanitize_config_v2() stores an empty seed as null, and
+	// esc_attr( null ) is deprecated on PHP 8.1+.
+	return null === $value ? $fallback : $value;
 };
 $cmxr_interactive = ! empty( $config['settings']['physics'] );
 ?>

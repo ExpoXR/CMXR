@@ -7,7 +7,10 @@ class CMXR_Dashboard {
 	 * Shared branded admin page header (gradient banner + quick actions).
 	 *
 	 * @param string $page_title Current page name (e.g. "Settings").
-	 * @param string $actions_html Optional escaped HTML for right-side actions.
+	 * @param string $actions_html Optional HTML for right-side actions. Rendered through
+	 *                             wp_kses_post(), so <a> and <button> survive but <form>,
+	 *                             <input> and <select> are stripped — put forms in the page
+	 *                             body instead of passing them here.
 	 */
 	public static function render_header( $page_title, $actions_html = '' ) {
 		$header_actions = $actions_html;
@@ -60,6 +63,7 @@ class CMXR_Dashboard {
 
 		$animations = array();
 		foreach ( $posts as $post ) {
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) continue;
 			$raw    = get_post_meta( $post->ID, '_cmxr_config', true );
 			$config = $raw ? json_decode( $raw, true ) : array();
 			$is_v2  = 2 === (int) ( $config['config_version'] ?? 1 );
@@ -68,10 +72,10 @@ class CMXR_Dashboard {
 				'post'      => $post,
 				'config'    => $config,
 				'active'    => ! empty( $config['active'] ),
-				'orb_count' => $is_v2 ? (int) ( $counts['desktop'] ?? 0 ) : count( $config['orbs'] ?? array() ),
+				'orb_count' => $is_v2 ? (int) ( $counts['desktop'] ?? 0 ) : count( is_array( $config['orbs'] ?? null ) ? $config['orbs'] : array() ),
 				'count_label' => $is_v2
 					? sprintf( '%d / %d / %d', (int) ( $counts['mobile'] ?? 0 ), (int) ( $counts['tablet'] ?? 0 ), (int) ( $counts['desktop'] ?? 0 ) )
-					: (string) count( $config['orbs'] ?? array() ),
+					: (string) count( is_array( $config['orbs'] ?? null ) ? $config['orbs'] : array() ),
 				'anim_id'   => CMXR_CPT::config_target( $config ),
 				'effect_type' => $is_v2 ? ( $config['effect_type'] ?? 'procedural-orbs' ) : 'layered-shapes',
 				'template_slug' => $is_v2 ? ( $config['template_slug'] ?? '' ) : '',

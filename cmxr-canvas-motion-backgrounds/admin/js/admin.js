@@ -29,7 +29,8 @@
 		return strings[key] || fallback;
 	}
 
-	function apiFetch(path, method, body) {
+	function apiFetch(path, method, body, requestOptions) {
+		requestOptions = requestOptions || {};
 		return fetch(restUrl + path, {
 			method: method || 'GET',
 			headers: {
@@ -37,7 +38,23 @@
 				'X-WP-Nonce': nonce,
 			},
 			body: body ? JSON.stringify(body) : undefined,
-		}).then(function (r) { return r.json(); });
+			signal: requestOptions.signal,
+		}).then(function (response) {
+			return response.text().then(function (text) {
+				var data = {};
+				try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text }; }
+				if (!response.ok) {
+					data.status = response.status;
+					throw data;
+				}
+				return data;
+			});
+		});
+	}
+
+	function showRequestError(error) {
+		if (error && error.name === 'AbortError') return;
+		showNotice((error && error.message) || cmxrText('requestFailed', 'Request failed.'), true);
 	}
 
 	function showNotice(msg, isError) {
@@ -85,7 +102,7 @@
 						btn.textContent = data.active ? cmxrText('active', 'Active') : cmxrText('inactive', 'Inactive');
 						showNotice(data.active ? cmxrText('animationActivated', 'Animation activated.') : cmxrText('animationDeactivated', 'Animation deactivated.'));
 					}
-				});
+				}).catch(showRequestError);
 			});
 		});
 
@@ -98,7 +115,7 @@
 						showNotice(cmxrText('duplicatedReloading', 'Duplicated. Reloading...'));
 						setTimeout(function () { location.reload(); }, 800);
 					}
-				});
+				}).catch(showRequestError);
 			});
 		});
 
@@ -114,7 +131,7 @@
 						if (row) row.remove();
 						showNotice(cmxrText('animationDeleted', 'Animation deleted.'));
 					}
-				});
+				}).catch(showRequestError);
 			});
 		});
 
@@ -140,11 +157,20 @@
 		});
 	}
 
-	function slugify(value) {
-		return String(value || '').toLowerCase().trim()
-			.replace(/[^a-z0-9_-]+/g, '-')
-			.replace(/^-+|-+$/g, '') || 'cmxr-animation';
+	// Canonical slug rule, shared with configurator.js via window.CMXRAdminUtils so the
+	// two screens cannot drift apart on what a valid animation ID looks like.
+	function slugify(value, fallback) {
+		var slug = String(value == null ? '' : value)
+			.toLowerCase()
+			.trim()
+			.replace(/[^a-z0-9\-_]+/g, '-')   // non-alphanumerics -> hyphen
+			.replace(/-+/g, '-')              // collapse repeats
+			.replace(/^[-_]+|[-_]+$/g, '');   // trim leading/trailing separators
+		return slug || (fallback || '');
 	}
+
+	window.CMXRAdminUtils = window.CMXRAdminUtils || {};
+	window.CMXRAdminUtils.slugify = slugify;
 
 	function initTemplateLibrary() {
 		var library = document.getElementById('cmxr-template-library');
@@ -172,7 +198,7 @@
 				selected = button.getAttribute('data-template-slug');
 				var templateTitle = button.getAttribute('data-template-title') || 'New Animation';
 				title.value = templateTitle;
-				target.value = slugify(selected);
+				target.value = slugify(selected, 'cmxr-animation');
 				targetOwned = false;
 				dialog.hidden = false;
 				title.focus();
@@ -181,7 +207,7 @@
 		});
 
 		title.addEventListener('input', function () {
-			if (!targetOwned) target.value = slugify(title.value);
+			if (!targetOwned) target.value = slugify(title.value, 'cmxr-animation');
 		});
 		target.addEventListener('input', function () { targetOwned = true; });
 		cancel.addEventListener('click', close);
@@ -216,6 +242,8 @@
 	/* ------------------------------------------------------------------ */
 
 	var _modalRenderer = null;
+	var _modalRequestId = 0;
+	var _modalController = null;
 
 	function injectPreviewModal() {
 		if (document.getElementById('cmxr-dash-modal')) return;
@@ -272,6 +300,9 @@
 	}
 
 	function closePreviewModal() {
+		_modalRequestId++;
+		if (_modalController) _modalController.abort();
+		_modalController = null;
 		var modal = document.getElementById('cmxr-dash-modal');
 		if (modal) modal.style.display = 'none';
 		if (_modalRenderer) { _modalRenderer.destroy(); _modalRenderer = null; }
@@ -279,14 +310,22 @@
 
 	function openPreviewModal(postId, title) {
 		injectPreviewModal();
+		var requestId = ++_modalRequestId;
+		if (_modalController) _modalController.abort();
+		_modalController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+		if (_modalRenderer) { _modalRenderer.destroy(); _modalRenderer = null; }
 		var modal   = document.getElementById('cmxr-dash-modal');
 		var titleEl = document.getElementById('cmxr-dash-modal-title');
 		var loading = document.getElementById('cmxr-dash-modal-loading');
 		if (titleEl) titleEl.textContent = title;
-		if (loading) loading.style.display = 'flex';
+		if (loading) {
+			loading.style.display = 'flex';
+			loading.textContent = cmxrText('loading', 'Loading…');
+		}
 		modal.style.display = 'flex';
 
-		apiFetch('/animations/' + postId).then(function (data) {
+		apiFetch('/animations/' + postId, 'GET', null, { signal: _modalController ? _modalController.signal : undefined }).then(function (data) {
+			if (requestId !== _modalRequestId || modal.style.display === 'none') return;
 			if (!data || !data.config) return;
 			var cfg = data.config;
 			var bg  = (cfg.global && cfg.global.preview_bg) || 'transparent';
@@ -296,13 +335,20 @@
 			if (bgText) bgText.value = bg;
 			if (bgHex && /^#[0-9a-f]{6}$/i.test(bg)) bgHex.value = bg;
 			if (loading) loading.style.display = 'none';
-			startModalPreview(cfg);
+			startModalPreview(cfg, requestId);
+		}).catch(function (error) {
+			if (requestId !== _modalRequestId || (error && error.name === 'AbortError')) return;
+			if (loading) {
+				loading.style.display = 'flex';
+				loading.textContent = (error && error.message) || cmxrText('previewFailed', 'Preview failed.');
+			}
 		});
 	}
 
 	/* ---- Mini preview (shared CMXRCore rendering, with interactivity) ---- */
 
-	function startModalPreview(config) {
+	function startModalPreview(config, requestId) {
+		if (requestId !== _modalRequestId) return;
 		if (_modalRenderer) { _modalRenderer.destroy(); _modalRenderer = null; }
 
 		var canvas = document.getElementById('cmxr-dash-modal-canvas');

@@ -17,7 +17,10 @@
 
 	var Core = window.CMXRCore;
 
-	var raw        = JSON.parse(container.getAttribute('data-config') || '{}');
+	// A malformed attribute must not throw out of the IIFE and take the entire admin UI
+	// (save, tabs, sortable) with it.
+	var raw;
+	try { raw = JSON.parse(container.getAttribute('data-config') || '{}'); } catch (e) { raw = {}; }
 	var postId     = raw.postId || 0;
 	var isNew      = raw.isNew || false;
 	var config     = raw.config || {};
@@ -28,21 +31,10 @@
 	var adminApi   = window.CMXRAdmin || {};
 	var strings    = adminApi.strings || {};
 	var DEBUG      = !!(settings.debug_mode || adminApi.debugMode || adminApi.wpDebug || adminApi.scriptDebug);
-	var Logger     = window.CMXRDebug || {
-		enabled: DEBUG,
-		log: function () {
-			if (!this.enabled || !window.console) return;
-			console.log.apply(console, arguments);
-		},
-		warn: function () {
-			if (!this.enabled || !window.console) return;
-			console.warn.apply(console, arguments);
-		},
-		error: function () {
-			if (!this.enabled || !window.console) return;
-			console.error.apply(console, arguments);
-		},
-	};
+	// admin.js (a declared dependency of this handle) installs window.CMXRDebug; the
+	// no-op fallback only covers the handle being loaded on its own.
+	var NOOP = function () {};
+	var Logger = window.CMXRDebug || { enabled: DEBUG, log: NOOP, warn: NOOP, error: NOOP };
 
 	function cmxrText(key, fallback) {
 		return strings[key] || fallback;
@@ -57,7 +49,8 @@
 	var suppressColorChange = false;
 
 	function initProceduralConfigurator(root) {
-		var data = JSON.parse(root.getAttribute('data-config') || '{}');
+		var data;
+		try { data = JSON.parse(root.getAttribute('data-config') || '{}'); } catch (e) { data = {}; }
 		var procConfig = data.config || {};
 		var procRestUrl = data.restUrl || '';
 		var procNonce = data.nonce || '';
@@ -136,62 +129,87 @@
 			});
 		});
 
-		target.addEventListener('input', function () {
-			procConfig.target.selector = target.value.trim();
-		});
+		// Every element below is optional: a template/markup change must degrade this
+		// panel gracefully rather than throw and leave the editor half-wired.
+		function setStatus(text) { if (status) status.textContent = text; }
+		if (!procConfig.target || typeof procConfig.target !== 'object') procConfig.target = {};
+		if (!procConfig.settings || typeof procConfig.settings !== 'object') procConfig.settings = {};
 
-		document.getElementById('cmxr-proc-new-seed').addEventListener('click', function () {
-			var nextSeed = String(Date.now()) + '-' + String(Math.floor(Math.random() * 1000000));
-			procConfig.settings.seed = nextSeed;
-			document.getElementById('cmxr-proc-seed').value = nextSeed;
-			patchPreview();
-		});
-
-		save.addEventListener('click', function () {
-			save.disabled = true;
-			status.textContent = procText('saving', 'Saving...');
-			procFetch('/animations/' + data.postId, 'PUT', {
-				title: title.value.trim(),
-				config: procConfig,
-			}).then(function (result) {
-				procConfig = result.config;
-				target.value = procConfig.target.selector;
-				status.textContent = procText('saved', 'Saved');
-				save.disabled = false;
-				syncControls();
-			}).catch(function (error) {
-				status.textContent = (error && error.message) || procText('errorSaving', 'Error saving.');
-				save.disabled = false;
+		if (target) {
+			target.addEventListener('input', function () {
+				procConfig.target.selector = target.value.trim();
 			});
-		});
+		}
 
-		reset.addEventListener('click', function () {
-			if (!window.confirm(procText('resetTemplateConfirm', 'Reset all template settings? Name, target, and active status stay unchanged.'))) return;
-			procFetch('/templates/' + procConfig.template_slug).then(function (definition) {
-				procConfig.settings = JSON.parse(JSON.stringify(definition.settings));
-				syncControls();
-				status.textContent = procText('defaultsRestored', 'Template defaults restored. Save to apply.');
-			}).catch(function () {
-				status.textContent = procText('defaultsLoadFailed', 'Could not load template defaults.');
+		var newSeedBtn = document.getElementById('cmxr-proc-new-seed');
+		if (newSeedBtn) {
+			newSeedBtn.addEventListener('click', function () {
+				var nextSeed = String(Date.now()) + '-' + String(Math.floor(Math.random() * 1000000));
+				procConfig.settings.seed = nextSeed;
+				var seedInput = document.getElementById('cmxr-proc-seed');
+				if (seedInput) seedInput.value = nextSeed;
+				patchPreview();
 			});
-		});
+		}
 
-		pause.addEventListener('click', function () {
-			paused = !paused;
-			if (paused) instance.pause();
-			else instance.resume();
-			pause.textContent = paused ? procText('resume', 'Resume') : procText('pause', 'Pause');
-		});
+		if (save) {
+			save.addEventListener('click', function () {
+				save.disabled = true;
+				setStatus(procText('saving', 'Saving...'));
+				procFetch('/animations/' + data.postId, 'PUT', {
+					title: title ? title.value.trim() : '',
+					config: procConfig,
+				}).then(function (result) {
+					procConfig = result.config;
+					if (!procConfig.target || typeof procConfig.target !== 'object') procConfig.target = {};
+					if (target) target.value = procConfig.target.selector || '';
+					setStatus(procText('saved', 'Saved'));
+					save.disabled = false;
+					syncControls();
+				}).catch(function (error) {
+					setStatus((error && error.message) || procText('errorSaving', 'Error saving.'));
+					save.disabled = false;
+				});
+			});
+		}
 
-		reduced.addEventListener('change', function () {
-			instance.setReducedMotion(reduced.checked);
-		});
+		if (reset) {
+			reset.addEventListener('click', function () {
+				if (!window.confirm(procText('resetTemplateConfirm', 'Reset all template settings? Name, target, and active status stay unchanged.'))) return;
+				procFetch('/templates/' + procConfig.template_slug).then(function (definition) {
+					procConfig.settings = JSON.parse(JSON.stringify(definition.settings));
+					syncControls();
+					setStatus(procText('defaultsRestored', 'Template defaults restored. Save to apply.'));
+				}).catch(function () {
+					setStatus(procText('defaultsLoadFailed', 'Could not load template defaults.'));
+				});
+			});
+		}
+
+		if (pause) {
+			pause.addEventListener('click', function () {
+				// `instance` is assigned below and stays null if the renderer or preview
+				// elements are missing, so never dereference it unguarded.
+				if (!instance) return;
+				paused = !paused;
+				if (paused) instance.pause();
+				else instance.resume();
+				pause.textContent = paused ? procText('resume', 'Resume') : procText('pause', 'Pause');
+			});
+		}
+
+		if (reduced) {
+			reduced.addEventListener('change', function () {
+				if (instance) instance.setReducedMotion(reduced.checked);
+			});
+		}
 
 		root.querySelectorAll('[data-cmxr-preview-size]').forEach(function (button) {
 			button.addEventListener('click', function () {
 				var size = button.getAttribute('data-cmxr-preview-size').split(',');
 				var width = parseInt(size[0], 10) || 0;
 				var height = parseInt(size[1], 10) || 0;
+				if (!previewEl) return;
 				previewEl.style.width = width ? width + 'px' : '';
 				previewEl.style.height = height ? height + 'px' : '';
 				previewEl.style.maxWidth = '100%';
@@ -386,13 +404,17 @@
 	// Treat a pre-existing (saved) ID as user-owned so we never clobber it.
 	var idTouched = !!(config.animation_id);
 
-	function slugify(str) {
-		return String(str)
+	// Shared with admin.js (a declared dependency) so both screens agree on what a valid
+	// animation ID looks like. No fallback here: an empty title must stay empty rather
+	// than silently acquiring a generated ID.
+	var slugify = (window.CMXRAdminUtils && window.CMXRAdminUtils.slugify) || function (str) {
+		return String(str == null ? '' : str)
 			.toLowerCase()
-			.replace(/[^a-z0-9\-_]+/g, '-')   // non-alphanumerics -> hyphen
-			.replace(/-+/g, '-')              // collapse repeats
-			.replace(/^[-_]+|[-_]+$/g, '');   // trim leading/trailing separators
-	}
+			.trim()
+			.replace(/[^a-z0-9\-_]+/g, '-')
+			.replace(/-+/g, '-')
+			.replace(/^[-_]+|[-_]+$/g, '');
+	};
 
 	function applyId(value) {
 		config.animation_id = value;
@@ -475,9 +497,9 @@
 					var unit = orb.position.unit || 'percent';
 					posUnitRanges(unit);
 					if (unit === 'px') {
-						var parts = config.global.anchor.split('-'); // [vertical, horizontal]
-						var xMax = posAxisMax(unit, parts[1] === 'center');
-						var yMax = posAxisMax(unit, parts[0] === 'center');
+						var centers = anchorCenters();
+						var xMax = posAxisMax(unit, centers.x);
+						var yMax = posAxisMax(unit, centers.y);
 						orb.position.x = Math.max(-xMax, Math.min(xMax, orb.position.x));
 						orb.position.y = Math.max(-yMax, Math.min(yMax, orb.position.y));
 						setValue('cmxr-orb-x', 'cmxr-orb-x-num', orb.position.x);
@@ -555,7 +577,7 @@
 			previewContainerEl.classList.remove('is-sized');
 			config.global.preview_w = 0;
 			config.global.preview_h = 0;
-			if (previewDimsEl) previewDimsEl.textContent = 'Fill';
+			if (previewDimsEl) previewDimsEl.textContent = cmxrText('fill', 'Fill');
 		}
 		resizePreview();
 	}
@@ -631,9 +653,10 @@
 	/* Orb list                                                             */
 	/* ------------------------------------------------------------------ */
 
+	var orbSequence = 0;
 	function newOrb() {
 		return {
-			id: 'o' + Date.now(),
+			id: 'o' + Date.now().toString(36) + (++orbSequence).toString(36),
 			shape: 'circle',
 			color: '#38a3d7',
 			color_mode: 'solid',
@@ -652,11 +675,13 @@
 	}
 
 	var orbListEl    = document.getElementById('cmxr-orb-list');
+	var MAX_ORBS     = 20;
 	var sortableInit = false;
 	var addOrbBtn    = document.getElementById('cmxr-add-orb-btn');
 	var addFirstBtn  = document.getElementById('cmxr-add-first-shape-btn');
 
 	function addShape() {
+		if (config.orbs.length >= MAX_ORBS) return;
 		config.orbs.push(newOrb());
 		renderOrbList();
 		selectOrb(config.orbs.length - 1);
@@ -714,6 +739,9 @@
 	}
 
 	function renderOrbList() {
+		var atLimit = config.orbs.length >= MAX_ORBS;
+		if (addOrbBtn) addOrbBtn.disabled = atLimit;
+		if (addFirstBtn) addFirstBtn.disabled = atLimit;
 		if (!orbListEl) return;
 		var emptyEl = document.getElementById('cmxr-orb-empty');
 		if (emptyEl) emptyEl.classList.toggle('is-hidden', !!config.orbs.length);
@@ -985,20 +1013,33 @@
 	}
 
 	// Max magnitude for a px position axis, by whether that axis is centered.
-	// Mirrors CMXR_Schema::POS_PX_MAX_CENTER / POS_PX_MAX_EDGE — keep in sync.
+	// Values come from CMXR_Schema::POS_PX_MAX_CENTER / POS_PX_MAX_EDGE via
+	// wp_localize_script, so PHP stays the single source of truth.
 	function posAxisMax(unit, isCenter) {
 		if (unit !== 'px') return 100;
-		return isCenter ? 2000 : 500;
+		var limits = (window.CMXRAdmin && window.CMXRAdmin.posPxMax) || {};
+		return isCenter
+			? (Number(limits.center) || 2000)
+			: (Number(limits.edge) || 500);
+	}
+
+	// Which axes are anchored to centre, derived from the shared Core anchor grid
+	// rather than re-parsing the 'vertical-horizontal' slug here.
+	function anchorCenters() {
+		var anchor = (config.global && config.global.anchor) || 'top-left';
+		var factors = (Core && Core.anchorFactors)
+			? Core.anchorFactors(anchor)
+			: { x: 0, y: 0 };
+		return { x: factors.x === 0.5, y: factors.y === 0.5 };
 	}
 
 	function posUnitRanges(unit) {
 		// Anchor is per-animation; the axis anchored to 'center' gets the wide
 		// range, an edge-anchored axis a smaller one. Negative min lets a shape
 		// sit past the anchored edge (off-container).
-		var anchor = (config.global && config.global.anchor) || 'top-left';
-		var parts  = anchor.split('-'); // [vertical, horizontal]
-		var xMax = posAxisMax(unit, parts[1] === 'center');
-		var yMax = posAxisMax(unit, parts[0] === 'center');
+		var centers = anchorCenters();
+		var xMax = posAxisMax(unit, centers.x);
+		var yMax = posAxisMax(unit, centers.y);
 		updateSliderRange('cmxr-orb-x', 'cmxr-orb-x-num', -xMax, xMax);
 		updateSliderRange('cmxr-orb-y', 'cmxr-orb-y-num', -yMax, yMax);
 	}

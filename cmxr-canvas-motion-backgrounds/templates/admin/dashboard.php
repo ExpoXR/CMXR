@@ -48,7 +48,7 @@
 							<?php endif; ?>
 						</td>
 						<td>
-							<strong><?php echo esc_html( ucwords( str_replace( '-', ' ', $anim['effect_type'] ) ) ); ?></strong>
+							<strong><?php echo esc_html( ucwords( str_replace( '-', ' ', (string) ( $anim['effect_type'] ?? '' ) ) ) ); ?></strong>
 							<?php if ( $anim['template_slug'] ) : ?><br><small><?php echo esc_html( $anim['template_slug'] ); ?></small><?php endif; ?>
 						</td>
 						<td><?php echo esc_html( $anim['count_label'] ); ?></td>

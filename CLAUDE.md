@@ -13,10 +13,11 @@ WordPress plugin for canvas-based motion backgrounds (animated shapes, orbs, and
 ### Data Flow
 
 1. Admin creates animation → stored as CPT `cmxr_animation` with JSON in `_cmxr_config` post meta
-2. Frontend: `class-cmxr-public.php` outputs active configs (plus `coreUrl`/`engineUrl`/`cssUrl`) as `<script id="cmxr-config" type="application/json">` in footer
-3. `cmxr-detect.js` reads config, scans DOM for matching element IDs, injects `cmxr-core.js` then `cmxr-engine.js`
-4. `cmxr-engine.js` runs the per-animation lifecycle (rAF loop, IntersectionObserver, ResizeObserver, pointer); all orb math + canvas drawing lives in `cmxr-core.js` (`window.CMXRCore`)
-5. `cmxr-core.js` is the shared rendering core used by **both** the frontend engine and the configurator live preview — enqueued as the `cmxr-core` handle in admin, injected via `coreUrl` on the frontend
+2. Frontend: `class-cmxr-public.php` outputs active configs (plus `coreUrl`/`renderersUrl`/`engineUrl`/`cssUrl`) as `<script id="cmxr-config" type="application/json">` in footer
+3. `cmxr-detect.js` reads config, scans DOM for matching element IDs, then injects in order: `cmxr-core.js` → `cmxr-renderers.js` → `cmxr-engine.js` (each gated on its global)
+4. `cmxr-engine.js` handles DOM discovery and lifecycle only — it scans for target elements, creates/destroys renderers, and watches for DOM changes
+5. `cmxr-renderers.js` owns the per-animation lifecycle (`createHost`: shared rAF scheduler, IntersectionObserver, ResizeObserver, pointer, adaptive quality) and the effect registry (`layered-shapes`, `procedural-orbs`)
+6. `cmxr-core.js` holds all orb math + canvas drawing (`window.CMXRCore`) — the shared core used by **both** the frontend and the configurator live preview; enqueued as the `cmxr-core` handle in admin, injected via `coreUrl` on the frontend
 
 ### Class Map
 
@@ -33,18 +34,30 @@ WordPress plugin for canvas-based motion backgrounds (animated shapes, orbs, and
 | `CMXR_CPT` | `includes/class-cmxr-cpt.php` | CPT registration + `sanitize_config()` |
 | `CMXR_REST` | `includes/class-cmxr-rest.php` | REST endpoints at `cmxr/v1` |
 | `CMXR_Public` | `includes/class-cmxr-public.php` | Frontend config injection + detect script |
+| `CMXR_Template_Registry` | `includes/class-cmxr-template-registry.php` | Loads/validates the `config_version: 2` template definitions in `templates/animations/` (catalog + per-template JSON); backs the template library, the procedural editor, and the `/templates` REST routes |
+| `CMXR_Activator` / `CMXR_Deactivator` | `includes/class-cmxr-activator.php`, `class-cmxr-deactivator.php` | Activation/deactivation hooks |
 
 ### Admin UI Conventions
 
 - All admin pages use `.cmxr-wrap` root wrapper
 - All pages except the configurator use `CMXR_Dashboard::render_header( $title, $actions_html )` — branded ExpoXR gradient banner + quick-actions bar (template: `templates/admin/partials/header.php`). The partial ends with `<hr class="wp-header-end">` so WP core places admin notices below the header — keep this marker
+- `$actions_html` is rendered through `wp_kses_post()`, which allows `<a>` and `<button>` but **strips `<form>`, `<input>` and `<select>`** — put forms in the page body, not in the header actions slot
 - Configurator keeps its slim editor toolbar; it has a `screen-reader-text` h1 + `wp-header-end` above it for notice placement
 - All pages end with `CMXR_Dashboard::render_footer()` — ExpoXR family branding footer
 - CSS variables defined in `admin/css/admin.css` `:root` block — use them for all new styles
 - Card component: `.cmxr-page-card` (white surface, border, shadow)
 - Section headings: `.cmxr-section-title`
 
-### Orb Data Model
+### Config Versions
+
+Two config shapes exist, both validated by `CMXR_CPT::sanitize_config()`, which dispatches on `config_version`:
+
+- **v1** (`config_version: 1`, implicit) — the layered-shapes model documented below. Target is `animation_id`. Sanitized by `sanitize_config_v1()`.
+- **v2** (`config_version: 2`) — template-driven procedural animations (`effect_type: procedural-orbs`). Target is `target.selector` with `target.mode`/`target.placement`. Settings are merged over a template definition from `CMXR_Template_Registry`. Sanitized by `sanitize_config_v2()`. Edited via `templates/admin/configurator-procedural.php`; created from `templates/admin/template-library.php`.
+
+Target uniqueness for both is handled by `CMXR_CPT::config_target()` / `target_in_use()` / `unique_target_token()` / `is_valid_target_token()` — do not write `animation_id` or `target.selector` directly.
+
+### Orb Data Model (v1)
 
 Stored as JSON in `_cmxr_config` post meta. Key structure:
 
@@ -86,7 +99,7 @@ Stored as JSON in `_cmxr_config` post meta. Key structure:
 No explicit z_index property. Array position controls stacking:
 - `orbs[0]` = drawn last = visually on top
 - `orbs[last]` = drawn first = visually below all others
-- Both `cmxr-engine.js` and `configurator.js` iterate the array **in reverse** for drawing
+- `cmxr-renderers.js` iterates the array **in reverse** when drawing (`layeredShapesFactory`); `cmxr-engine.js` and `configurator.js` do no drawing of their own
 
 ### Drag-to-Reorder
 
@@ -101,6 +114,8 @@ collection routes check `edit_posts`; single-item routes check the meta cap for 
 the target. A missing/invalid ID defers to `edit_posts` so the handler returns a clean 404.
 
 ```
+GET    /templates                   edit_posts
+GET    /templates/{slug}            edit_posts
 GET    /animations                  edit_posts
 POST   /animations                  edit_posts
 GET    /animations/{id}             read_post(id)
@@ -110,11 +125,14 @@ POST   /animations/{id}/duplicate   edit_post(id)
 POST   /animations/{id}/toggle      edit_post(id)
 ```
 
+`POST /animations` creates the post as `publish` only when the user has `publish_posts`;
+otherwise it is created as `draft`, since an active animation renders on every front-end page.
+
 ## Settings Page — Tools
 
 Settings page (`admin.php?page=cmxr-settings`) includes three tool cards below the settings form:
 
-- **Cache** — POSTs to `admin-post.php?action=cmxr_clear_cache`. Deletes `_transient_cmxr_*` rows from `wp_options` and clears object cache. Redirects with `?cmxr_notice=cache_cleared`.
+- **Cache** — POSTs to `admin-post.php?action=cmxr_clear_cache`. Deletes the `cmxr_active_configs` transient. Redirects with `?cmxr_notice=cache_cleared`.
 - **Export** — POSTs to `admin-post.php?action=cmxr_export`. Streams a `cmxr-export-YYYY-MM-DD.json` download. Format: `{ plugin, version, exported_at, animations: [{title, status, config}] }`.
 - **Import** — multipart POST to `admin-post.php?action=cmxr_import`. Accepts the export bundle format or a bare array. Each animation is sanitized via `CMXR_CPT::sanitize_config()`. Creates new posts (never overwrites). Redirects with `?cmxr_notice=imported&cmxr_import_count=N&cmxr_fail_count=M`.
 
@@ -163,9 +181,12 @@ No automated test suite. Manual verification steps:
 ## Do Not
 
 - Do not remove `--cmxr-accent-muted` from `:root` — it's used by layer badges in configurator.css
-- Do not change draw loop direction in engine.js — reversal is intentional for layer ordering
+- Do not change draw loop direction in `cmxr-renderers.js` — reversal is intentional for layer ordering
 - Do not use `$raw['orbs']` directly in sanitize_config without the `array_slice` cap
 - Do not add inline styles to admin templates — use CSS classes and existing variables
+- Do not pass `<form>`/`<input>` markup to `CMXR_Dashboard::render_header()` — `wp_kses_post()` strips it
+- Do not remove `z-index: 0` from `.cmxr-ready` — it is the stacking-context fallback where `isolation: isolate` is unsupported
+- Do not pass config leaves straight to `sanitize_title()`/`sanitize_key()`/`sanitize_hex_color()` — route them through the private `scalar_string()` helper in `CMXR_CPT`, since REST and import data can carry arrays
 
 ---
 

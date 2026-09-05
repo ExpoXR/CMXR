@@ -120,6 +120,7 @@ class CMXR_REST {
 
 		$data = array();
 		foreach ( $posts as $post ) {
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) continue;
 			$data[] = $this->format_list_item( $post );
 		}
 
@@ -176,23 +177,36 @@ class CMXR_REST {
 				'orbs' => array(),
 			);
 		}
+		$default_config = CMXR_CPT::sanitize_config( $default_config );
+		if ( ! $default_config ) {
+			return new WP_Error( 'invalid_config', __( 'Invalid default configuration.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 500 ) );
+		}
+
+		// wp_insert_post() performs no capability check, so gate publishing explicitly:
+		// an active animation renders on every front-end page, and 'edit_posts' alone
+		// (a Contributor) must not be enough to put one live.
+		$status = current_user_can( 'publish_posts' ) ? 'publish' : 'draft';
 
 		$post_id = wp_insert_post( array(
 			'post_title'  => $title,
 			'post_type'   => 'cmxr_animation',
-			'post_status' => 'publish',
+			'post_status' => $status,
 		), true );
 
 		if ( is_wp_error( $post_id ) ) {
 			return $post_id;
 		}
 
-		update_post_meta( $post_id, '_cmxr_config', wp_json_encode( $default_config ) );
+		$saved = $this->save_config( $post_id, $default_config );
+		if ( is_wp_error( $saved ) ) {
+			wp_delete_post( $post_id, true );
+			return $saved;
+		}
 
 		return rest_ensure_response( array(
 			'id'     => $post_id,
 			'title'  => $title,
-			'status' => 'publish',
+			'status' => $status,
 			'config' => $default_config,
 		) );
 	}
@@ -218,12 +232,16 @@ class CMXR_REST {
 		}
 
 		if ( isset( $params['title'] ) ) {
-			wp_update_post( array(
+			$updated = wp_update_post( array(
 				'ID'         => $post->ID,
 				'post_title' => sanitize_text_field( $params['title'] ),
-			) );
+			), true );
+			if ( is_wp_error( $updated ) ) return $updated;
 		}
-		if ( null !== $clean ) update_post_meta( $post->ID, '_cmxr_config', wp_json_encode( $clean ) );
+		if ( null !== $clean ) {
+			$saved = $this->save_config( $post->ID, $clean );
+			if ( is_wp_error( $saved ) ) return $saved;
+		}
 
 		return $this->get_animation( $request );
 	}
@@ -234,7 +252,10 @@ class CMXR_REST {
 			return new WP_Error( 'not_found', __( 'Animation not found.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 404 ) );
 		}
 
-		wp_delete_post( $post->ID, true );
+		$deleted = wp_delete_post( $post->ID, true );
+		if ( ! $deleted ) {
+			return new WP_Error( 'delete_failed', __( 'Animation could not be deleted.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 500 ) );
+		}
 
 		return rest_ensure_response( array( 'deleted' => true, 'id' => (int) $request['id'] ) );
 	}
@@ -248,7 +269,8 @@ class CMXR_REST {
 		$raw    = get_post_meta( $post->ID, '_cmxr_config', true );
 		$config = $raw ? json_decode( $raw, true ) : array();
 
-		$new_title = $post->post_title . ' (Copy)';
+		/* translators: %s: title of the animation being duplicated. */
+		$new_title = sprintf( __( '%s (Copy)', 'cmxr-canvas-motion-backgrounds' ), $post->post_title );
 		$new_id    = wp_insert_post( array(
 			'post_title'  => $new_title,
 			'post_type'   => 'cmxr_animation',
@@ -259,20 +281,29 @@ class CMXR_REST {
 			return $new_id;
 		}
 
-		if ( $config ) {
-			if ( 2 === (int) ( $config['config_version'] ?? 1 ) ) {
-				$config['target']['selector'] = CMXR_CPT::unique_target_token( CMXR_CPT::config_target( $config ) . '-copy-' . $new_id );
-			} else {
-				// Suffix with the new post ID so repeated duplicates get unique IDs.
-				$config['animation_id'] = CMXR_CPT::unique_target_token( sanitize_title( $post->post_title ) . '-copy-' . $new_id );
-			}
-			// Re-validate the copied config so stale/invalid data can't propagate.
-			$clean = CMXR_CPT::sanitize_config( $config );
-			if ( ! $clean ) {
-				wp_delete_post( $new_id, true );
-				return new WP_Error( 'invalid_config', __( 'Source animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
-			}
-			update_post_meta( $new_id, '_cmxr_config', wp_json_encode( $clean ) );
+		if ( ! is_array( $config ) || ! $config ) {
+			wp_delete_post( $new_id, true );
+			return new WP_Error( 'invalid_config', __( 'Source animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
+		}
+
+		if ( 2 === (int) ( $config['config_version'] ?? 1 ) ) {
+			// Guard the array write: a scalar 'target' in stored meta would fatal on PHP 8.
+			if ( ! is_array( $config['target'] ?? null ) ) $config['target'] = array();
+			$config['target']['selector'] = CMXR_CPT::unique_target_token( CMXR_CPT::config_target( $config ) . '-copy-' . $new_id );
+		} else {
+			// Suffix with the new post ID so repeated duplicates get unique IDs.
+			$config['animation_id'] = CMXR_CPT::unique_target_token( sanitize_title( $post->post_title ) . '-copy-' . $new_id );
+		}
+		// Re-validate the copied config so stale/invalid data can't propagate.
+		$clean = CMXR_CPT::sanitize_config( $config );
+		if ( ! $clean ) {
+			wp_delete_post( $new_id, true );
+			return new WP_Error( 'invalid_config', __( 'Source animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
+		}
+		$saved = $this->save_config( $new_id, $clean );
+		if ( is_wp_error( $saved ) ) {
+			wp_delete_post( $new_id, true );
+			return $saved;
 		}
 
 		return rest_ensure_response( array(
@@ -290,18 +321,36 @@ class CMXR_REST {
 
 		$raw    = get_post_meta( $post->ID, '_cmxr_config', true );
 		$config = $raw ? json_decode( $raw, true ) : array();
-		if ( ! is_array( $config ) ) $config = array();
+		if ( ! is_array( $config ) || ! $config ) {
+			return new WP_Error( 'invalid_config', __( 'Animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
+		}
 
 		$config['active'] = empty( $config['active'] );
-		// Re-validate when possible so a toggle can't persist malformed config.
+		// Reject malformed stored data instead of writing it back.
 		$clean = CMXR_CPT::sanitize_config( $config );
-		if ( $clean ) $config = $clean;
-		update_post_meta( $post->ID, '_cmxr_config', wp_json_encode( $config ) );
+		if ( ! $clean ) {
+			return new WP_Error( 'invalid_config', __( 'Animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
+		}
+		$saved = $this->save_config( $post->ID, $clean );
+		if ( is_wp_error( $saved ) ) return $saved;
 
 		return rest_ensure_response( array(
 			'id'     => $post->ID,
-			'active' => $config['active'],
+			'active' => $clean['active'],
 		) );
+	}
+
+	private function save_config( $post_id, $config ) {
+		$encoded = wp_json_encode( $config );
+		if ( ! is_string( $encoded ) ) {
+			return new WP_Error( 'encode_failed', __( 'Animation configuration could not be encoded.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 500 ) );
+		}
+		if ( get_post_meta( $post_id, '_cmxr_config', true ) === $encoded ) return true;
+		$result = update_post_meta( $post_id, '_cmxr_config', $encoded );
+		if ( false === $result && get_post_meta( $post_id, '_cmxr_config', true ) !== $encoded ) {
+			return new WP_Error( 'save_failed', __( 'Animation configuration could not be saved.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 500 ) );
+		}
+		return true;
 	}
 
 	private function format_list_item( $post ) {
@@ -315,7 +364,7 @@ class CMXR_REST {
 			'title'        => $post->post_title,
 			'animation_id' => CMXR_CPT::config_target( $config ),
 			'active'       => ! empty( $config['active'] ),
-			'orb_count'    => $is_v2 ? (int) ( $counts['desktop'] ?? 0 ) : count( $config['orbs'] ?? array() ),
+			'orb_count'    => $is_v2 ? (int) ( $counts['desktop'] ?? 0 ) : count( is_array( $config['orbs'] ?? null ) ? $config['orbs'] : array() ),
 			'counts'       => $counts,
 			'config_version' => $is_v2 ? 2 : 1,
 			'template_slug'  => $is_v2 ? ( $config['template_slug'] ?? '' ) : '',

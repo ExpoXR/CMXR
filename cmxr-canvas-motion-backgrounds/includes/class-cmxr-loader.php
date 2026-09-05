@@ -33,16 +33,17 @@ class CMXR_Loader {
 	 * Hooks needed on every request: CPT registration, REST routes, config cache busting.
 	 */
 	private function define_shared_hooks() {
-		$cpt = new CMXR_CPT();
-		add_action( 'init', array( $cpt, 'register' ) );
+		add_action( 'init', array( 'CMXR_CPT', 'register' ) );
 
 		$rest = new CMXR_REST();
 		add_action( 'rest_api_init', array( $rest, 'register_routes' ) );
 
-		// Bust the active-config transient whenever _cmxr_config meta is written.
-		add_action( 'added_post_meta',   array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
-		add_action( 'updated_post_meta', array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
-		add_action( 'delete_post',       array( 'CMXR_CPT', 'bust_config_cache_on_delete' ) );
+		// Bust the active-config transient whenever _cmxr_config meta is written, the post
+		// is deleted, or its status changes (get_active_configs() only queries 'publish').
+		add_action( 'added_post_meta',        array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
+		add_action( 'updated_post_meta',      array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
+		add_action( 'delete_post',            array( 'CMXR_CPT', 'bust_config_cache_on_delete' ) );
+		add_action( 'transition_post_status', array( 'CMXR_CPT', 'bust_config_cache_on_status' ), 10, 3 );
 	}
 
 	private function define_admin_hooks() {

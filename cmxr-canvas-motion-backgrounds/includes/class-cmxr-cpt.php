@@ -58,12 +58,8 @@ class CMXR_CPT {
 			if ( ! $raw ) continue;
 			$config = json_decode( $raw, true );
 			if ( ! is_array( $config ) ) continue;
-			if ( empty( $config['active'] ) ) continue;
-			if ( 2 === (int) ( $config['config_version'] ?? 1 ) ) {
-				if ( empty( $config['target']['selector'] ) ) continue;
-			} elseif ( empty( $config['animation_id'] ) ) {
-				continue;
-			}
+			$config = self::sanitize_config( $config );
+			if ( ! $config || empty( $config['active'] ) ) continue;
 			$configs[] = $config;
 		}
 
@@ -82,6 +78,18 @@ class CMXR_CPT {
 	/** Bust transient when a cmxr_animation post is deleted. */
 	public static function bust_config_cache_on_delete( $post_id ) {
 		if ( get_post_type( $post_id ) === 'cmxr_animation' ) {
+			delete_transient( 'cmxr_active_configs' );
+		}
+	}
+
+	/**
+	 * Bust transient on any status change. get_active_configs() only queries 'publish',
+	 * so trashing or unpublishing must invalidate the cache too — meta hooks don't fire
+	 * for a status-only transition.
+	 */
+	public static function bust_config_cache_on_status( $new_status, $old_status, $post ) {
+		if ( $new_status === $old_status ) return;
+		if ( isset( $post->post_type ) && 'cmxr_animation' === $post->post_type ) {
 			delete_transient( 'cmxr_active_configs' );
 		}
 	}
@@ -108,11 +116,11 @@ class CMXR_CPT {
 		$allowed_canims = CMXR_Schema::COLOR_ANIMATIONS;
 		$allowed_dirs   = CMXR_Schema::INTERACTION_DIRECTIONS;
 
-		$animation_id = sanitize_title( $raw['animation_id'] ?? '' );
+		$animation_id = sanitize_title( self::scalar_string( $raw['animation_id'] ?? '' ) );
 		if ( ! $animation_id ) return false;
 
-		$global = $raw['global'] ?? array();
-		$interactivity = $global['interactivity'] ?? array();
+		$global = is_array( $raw['global'] ?? null ) ? $raw['global'] : array();
+		$interactivity = is_array( $global['interactivity'] ?? null ) ? $global['interactivity'] : array();
 
 
 		$config = array(
@@ -144,9 +152,10 @@ class CMXR_CPT {
 
 		$raw_orbs = array_slice( (array) ( $raw['orbs'] ?? array() ), 0, 20 );
 		foreach ( $raw_orbs as $orb ) {
-			$anim = $orb['animation'] ?? array();
-			$size = $orb['size'] ?? array();
-			$pos  = $orb['position'] ?? array();
+			if ( ! is_array( $orb ) ) continue;
+			$anim = is_array( $orb['animation'] ?? null ) ? $orb['animation'] : array();
+			$size = is_array( $orb['size'] ?? null ) ? $orb['size'] : array();
+			$pos  = is_array( $orb['position'] ?? null ) ? $orb['position'] : array();
 			$color_stops = self::sanitize_color_stops(
 				$orb['color_stops'] ?? array(),
 				$orb['color'] ?? '#38a3d7',
@@ -164,11 +173,11 @@ class CMXR_CPT {
 			$pos_y_max = ( 'px' === $pos_unit ) ? ( $y_center ? CMXR_Schema::POS_PX_MAX_CENTER : CMXR_Schema::POS_PX_MAX_EDGE ) : 100;
 
 			$sanitized_orb = array(
-				'id'         => sanitize_key( $orb['id'] ?? uniqid( 'o' ) ),
+				'id'         => sanitize_key( self::scalar_string( $orb['id'] ?? '', uniqid( 'o' ) ) ),
 				'shape'      => self::sanitize_enum( $orb['shape'] ?? 'circle', $allowed_shapes, 'circle' ),
-				'color'      => sanitize_hex_color( $orb['color'] ?? '#38a3d7' ) ?: '#38a3d7',
+				'color'      => sanitize_hex_color( self::scalar_string( $orb['color'] ?? '#38a3d7' ) ) ?: '#38a3d7',
 				'color_mode' => self::sanitize_enum( $orb['color_mode'] ?? 'solid', $allowed_cmodes, 'solid' ),
-				'color_b'    => sanitize_hex_color( $orb['color_b'] ?? '' ) ?: '',
+				'color_b'    => sanitize_hex_color( self::scalar_string( $orb['color_b'] ?? '' ) ) ?: '',
 				'color_stops' => $color_stops,
 				'color_animation' => self::sanitize_enum( $orb['color_animation'] ?? 'none', $allowed_canims, 'none' ),
 				'size'       => array(
@@ -206,7 +215,7 @@ class CMXR_CPT {
 	private static function sanitize_config_v2( $raw ) {
 		if ( 'procedural-orbs' !== ( $raw['effect_type'] ?? '' ) ) return false;
 
-		$template_slug = sanitize_key( $raw['template_slug'] ?? '' );
+		$template_slug = sanitize_key( self::scalar_string( $raw['template_slug'] ?? '' ) );
 		$definition    = class_exists( 'CMXR_Template_Registry' ) ? CMXR_Template_Registry::definition( $template_slug ) : null;
 		if ( ! $definition || 'procedural-orbs' !== ( $definition['effect_type'] ?? '' ) ) return false;
 
@@ -222,6 +231,7 @@ class CMXR_CPT {
 		$pd       = $defaults['palette'];
 
 		$seed = $settings['seed'] ?? $defaults['seed'];
+		if ( ! is_scalar( $seed ) ) $seed = null;
 		if ( null !== $seed ) {
 			$seed = substr( sanitize_text_field( (string) $seed ), 0, 64 );
 			if ( '' === $seed ) $seed = null;
@@ -237,7 +247,7 @@ class CMXR_CPT {
 
 		$fixed_colors = array();
 		foreach ( array_slice( (array) ( $palette['fixed_colors'] ?? $pd['fixed_colors'] ?? array() ), 0, 6 ) as $color ) {
-			$hex = sanitize_hex_color( $color );
+			$hex = sanitize_hex_color( self::scalar_string( $color ) );
 			if ( $hex ) $fixed_colors[] = $hex;
 		}
 		if ( empty( $fixed_colors ) ) $fixed_colors = array( '#2AACE2', '#8062AA', '#EF4681' );
@@ -457,6 +467,20 @@ class CMXR_CPT {
 	}
 
 	/**
+	 * Coerce a config leaf to a string before handing it to a WP sanitizer.
+	 *
+	 * sanitize_title()/sanitize_key()/sanitize_hex_color() all take a string; passing an
+	 * array or object throws a TypeError on PHP 8 and 500s the request. Config arrives from
+	 * REST and from import files, so any leaf can be the wrong type.
+	 */
+	private static function scalar_string( $val, $default = '' ) {
+		if ( is_string( $val ) ) return $val;
+		if ( is_int( $val ) || is_float( $val ) ) return (string) $val;
+		if ( is_bool( $val ) ) return $val ? '1' : '';
+		return $default;
+	}
+
+	/**
 	 * Editor preview background: 'transparent', a hex color, or a safe
 	 * rgb()/rgba() string. Anything else falls back to 'transparent'.
 	 */
@@ -483,13 +507,13 @@ class CMXR_CPT {
 	private static function sanitize_color_stops( $raw_stops, $fallback_a, $fallback_b ) {
 		$stops = array();
 		foreach ( array_slice( (array) $raw_stops, 0, 5 ) as $stop ) {
-			$hex = sanitize_hex_color( $stop );
+			$hex = sanitize_hex_color( self::scalar_string( $stop ) );
 			if ( $hex ) $stops[] = $hex;
 		}
 
 		if ( empty( $stops ) ) {
-			$primary = sanitize_hex_color( $fallback_a ) ?: '#38a3d7';
-			$secondary = sanitize_hex_color( $fallback_b ) ?: '#8bb84a';
+			$primary = sanitize_hex_color( self::scalar_string( $fallback_a ) ) ?: '#38a3d7';
+			$secondary = sanitize_hex_color( self::scalar_string( $fallback_b ) ) ?: '#8bb84a';
 			$stops = array( $primary, $secondary );
 		}
 

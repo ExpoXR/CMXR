@@ -91,8 +91,8 @@
 					<label>
 						<?php esc_html_e( 'Speed', 'cmxr-canvas-motion-backgrounds' ); ?>
 						<div class="cmxr-slider-row">
-							<input type="range" id="cmxr-speed" min="0.1" max="5" step="0.1" value="<?php echo esc_attr( $config['global']['speed'] ?? 1.0 ); ?>">
-							<input type="number" class="cmxr-num" id="cmxr-speed-num" min="0.1" max="5" step="0.1" value="<?php echo esc_attr( $config['global']['speed'] ?? 1.0 ); ?>">
+							<input type="range" id="cmxr-speed" min="0.1" max="10" step="0.1" value="<?php echo esc_attr( $config['global']['speed'] ?? 1.0 ); ?>">
+							<input type="number" class="cmxr-num" id="cmxr-speed-num" min="0.1" max="10" step="0.1" value="<?php echo esc_attr( $config['global']['speed'] ?? 1.0 ); ?>">
 						</div>
 					</label>
 

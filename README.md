@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating and managing animated canvas motion backgrounds — moving shapes, orbs, and blobs rendered on an HTML5 canvas. Attach to any element by CSS ID — works with Elementor, Gutenberg, Divi, or any theme.
 
-**Current version:** 1.3.0
+**Current version:** 1.3.1
 
 ## Features
 
@@ -151,6 +151,16 @@ See [CLAUDE.md](CLAUDE.md) for Claude Code context and [AGENTS.md](AGENTS.md) fo
 Rendering math and drawing live in `public/js/cmxr-core.js` and are shared by the frontend engine, configurator preview, and dashboard preview.
 
 ## Changelog
+
+### 1.3.1
+
+- Moved blur work into bounded cached sprites to fix Firefox blend/blur rendering and reduce frame cost
+- Added 60/45/30 FPS adaptive quality, DPR and canvas-pixel budgets, resize coalescing, and browser lifecycle recovery
+- Hardened Safari multi-element scheduling, dynamic loading, DOM disposal, reduced-motion, and static fallbacks
+- Fixed zero interaction values, procedural DPR handling, preview rebuilds, admin request races, REST mutation errors, and object permissions
+- Fixed a dead Debug export button, a missing settings-save confirmation, PHP 8 fatals on malformed import/duplicate data, and animations that kept rendering for up to an hour after being trashed
+- Fixed high-refresh-rate pacing (144Hz and 90Hz displays rendered at 48 and 45fps while targeting 60), frame-rate-dependent pointer smoothing, and steppy sprite re-rasterization
+- Raised the maximum global speed from 5 to 10, enforced the 20-shape limit in the editor, and fixed shape-ID collisions for shapes added in the same millisecond
 
 ### 1.3.0
 

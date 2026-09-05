@@ -12,22 +12,22 @@
 	<div class="cmxr-template-grid">
 		<?php foreach ( $templates as $cmxr_template ) : ?>
 			<article class="cmxr-template-card">
-				<div class="cmxr-template-card-preview cmxr-template-preview-<?php echo esc_attr( $cmxr_template['variant'] ); ?>" aria-hidden="true">
+				<div class="cmxr-template-card-preview cmxr-template-preview-<?php echo esc_attr( (string) ( $cmxr_template['variant'] ?? '' ) ); ?>" aria-hidden="true">
 					<span></span><span></span><span></span>
 				</div>
 				<div class="cmxr-template-card-body">
 					<div class="cmxr-template-badges">
 						<span><?php esc_html_e( 'Priority 1', 'cmxr-canvas-motion-backgrounds' ); ?></span>
-						<span><?php echo esc_html( ucfirst( $cmxr_template['performance'] ?? 'low' ) ); ?> <?php esc_html_e( 'load', 'cmxr-canvas-motion-backgrounds' ); ?></span>
+						<span><?php echo esc_html( ucfirst( (string) ( $cmxr_template['performance'] ?? 'low' ) ) ); ?> <?php esc_html_e( 'load', 'cmxr-canvas-motion-backgrounds' ); ?></span>
 					</div>
-					<h3><?php echo esc_html( $cmxr_template['title'] ); ?></h3>
-					<p><?php echo esc_html( $cmxr_template['description'] ?? '' ); ?></p>
+					<h3><?php echo esc_html( (string) ( $cmxr_template['title'] ?? '' ) ); ?></h3>
+					<p><?php echo esc_html( (string) ( $cmxr_template['description'] ?? '' ) ); ?></p>
 					<ul class="cmxr-template-capabilities">
 						<?php foreach ( array_slice( (array) ( $cmxr_template['capabilities'] ?? array() ), 0, 4 ) as $cmxr_capability ) : ?>
 							<li><?php echo esc_html( ucwords( str_replace( '-', ' ', $cmxr_capability ) ) ); ?></li>
 						<?php endforeach; ?>
 					</ul>
-					<button type="button" class="button button-primary cmxr-use-template" data-template-slug="<?php echo esc_attr( $cmxr_template['slug'] ); ?>" data-template-title="<?php echo esc_attr( $cmxr_template['title'] ); ?>">
+					<button type="button" class="button button-primary cmxr-use-template" data-template-slug="<?php echo esc_attr( (string) ( $cmxr_template['slug'] ?? '' ) ); ?>" data-template-title="<?php echo esc_attr( (string) ( $cmxr_template['title'] ?? '' ) ); ?>">
 						<?php esc_html_e( 'Use Template', 'cmxr-canvas-motion-backgrounds' ); ?>
 					</button>
 				</div>

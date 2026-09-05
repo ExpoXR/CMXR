@@ -2,11 +2,19 @@
 
 .cmxr-ready {
 	position: relative !important;
+	/* z-index:0 is the fallback stacking context: without isolation support, a
+	   z-index:auto parent creates none and the z-index:-1 canvas escapes to an
+	   ancestor, painting behind that ancestor's background. Keep both. */
+	z-index: 0;
 	isolation: isolate;
 }
 
 .cmxr-canvas {
 	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
 	inset: 0;           /* Fills container — container must have height */
 	z-index: -1;        /* Behind all siblings; isolation:isolate keeps it above parent bg */
 	display: block;

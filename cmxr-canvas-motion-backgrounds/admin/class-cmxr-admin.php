@@ -88,6 +88,19 @@ class CMXR_Admin {
 	}
 
 	/**
+	 * Screens that actually render a canvas, and therefore need the ~1.7k lines of
+	 * cmxr-core.js + cmxr-renderers.js: the dashboard (preview modal) and the two
+	 * configurator screens. Settings, Debug and the ExploreXR promo page do not.
+	 */
+	private static function canvas_page_hooks() {
+		return array(
+			'toplevel_page_cmxr',
+			'cmxr_page_cmxr-new',
+			'admin_page_cmxr-edit',
+		);
+	}
+
+	/**
 	 * Hide admin notices emitted by WordPress core and other plugins on
 	 * CMXR's own admin screens to keep the branded UI clean. CMXR's
 	 * Settings feedback is rendered via settings_errors() directly in the
@@ -97,13 +110,18 @@ class CMXR_Admin {
 		$screen = get_current_screen();
 		if ( ! $screen || ! in_array( $screen->id, self::page_hooks(), true ) ) return;
 
+		// Only clear third-party clutter from the plugin's own screens. 'all_admin_notices'
+		// and 'user_admin_notices' carry core update, PHP-compatibility and security
+		// notices, and blanket-removing them is discouraged by the .org review guidelines.
 		remove_all_actions( 'admin_notices' );
-		remove_all_actions( 'all_admin_notices' );
-		remove_all_actions( 'user_admin_notices' );
 	}
 
 	public function enqueue_assets( $hook ) {
 		if ( ! in_array( $hook, self::page_hooks(), true ) ) return;
+
+		// The canvas bundle is only needed where something actually renders; admin.js
+		// guards its window.CMXRRenderers use, so it loads fine without it elsewhere.
+		$needs_canvas = in_array( $hook, self::canvas_page_hooks(), true );
 
 		wp_enqueue_style(
 			'cmxr-admin',
@@ -112,27 +130,29 @@ class CMXR_Admin {
 			CMXR_VERSION
 		);
 
-		// Shared rendering core (math + canvas helpers) used by previews
-		wp_register_script(
-			'cmxr-core',
-			CMXR_PLUGIN_URL . 'public/js/cmxr-core.js',
-			array(),
-			CMXR_VERSION,
-			true
-		);
+		if ( $needs_canvas ) {
+			// Shared rendering core (math + canvas helpers) used by previews
+			wp_register_script(
+				'cmxr-core',
+				CMXR_PLUGIN_URL . 'public/js/cmxr-core.js',
+				array(),
+				CMXR_VERSION,
+				true
+			);
 
-		wp_register_script(
-			'cmxr-renderers',
-			CMXR_PLUGIN_URL . 'public/js/cmxr-renderers.js',
-			array( 'cmxr-core' ),
-			CMXR_VERSION,
-			true
-		);
+			wp_register_script(
+				'cmxr-renderers',
+				CMXR_PLUGIN_URL . 'public/js/cmxr-renderers.js',
+				array( 'cmxr-core' ),
+				CMXR_VERSION,
+				true
+			);
+		}
 
 		wp_enqueue_script(
 			'cmxr-admin',
 			CMXR_PLUGIN_URL . 'admin/js/admin.js',
-			array( 'wp-api-fetch', 'cmxr-renderers' ),
+			$needs_canvas ? array( 'cmxr-renderers' ) : array(),
 			CMXR_VERSION,
 			true
 		);
@@ -142,6 +162,11 @@ class CMXR_Admin {
 			'restUrl'   => esc_url_raw( rest_url( 'cmxr/v1' ) ),
 			'nonce'     => wp_create_nonce( 'wp_rest' ),
 			'version'   => CMXR_VERSION,
+			// Keeps configurator.js from hardcoding the schema's px position limits.
+			'posPxMax'  => array(
+				'center' => CMXR_Schema::POS_PX_MAX_CENTER,
+				'edge'   => CMXR_Schema::POS_PX_MAX_EDGE,
+			),
 			'debugMode' => ! empty( $settings['debug_mode'] ),
 			'wpDebug'   => defined( 'WP_DEBUG' ) && WP_DEBUG,
 			'scriptDebug' => defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG,
@@ -171,6 +196,9 @@ class CMXR_Admin {
 				'defaultsLoadFailed'    => __( 'Could not load template defaults.', 'cmxr-canvas-motion-backgrounds' ),
 				'pause'                 => __( 'Pause', 'cmxr-canvas-motion-backgrounds' ),
 				'resume'                => __( 'Resume', 'cmxr-canvas-motion-backgrounds' ),
+				'loading'               => __( 'Loading…', 'cmxr-canvas-motion-backgrounds' ),
+				'requestFailed'         => __( 'Request failed.', 'cmxr-canvas-motion-backgrounds' ),
+				'previewFailed'         => __( 'Preview failed.', 'cmxr-canvas-motion-backgrounds' ),
 			),
 		) );
 
@@ -186,7 +214,9 @@ class CMXR_Admin {
 			wp_enqueue_script(
 				'cmxr-configurator',
 				CMXR_PLUGIN_URL . 'admin/js/configurator.js',
-				array( 'cmxr-admin', 'cmxr-core', 'wp-color-picker', 'jquery-ui-sortable' ),
+				// configurator.js reads window.CMXRRenderers as well as CMXRCore; declare the
+				// renderers handle explicitly instead of relying on cmxr-admin's dep chain.
+				array( 'cmxr-admin', 'cmxr-renderers', 'wp-color-picker', 'jquery-ui-sortable' ),
 				CMXR_VERSION,
 				true
 			);

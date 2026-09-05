@@ -127,16 +127,7 @@ class CMXR_Settings {
 			wp_die( esc_html__( 'You do not have permission to perform this action.', 'cmxr-canvas-motion-backgrounds' ) );
 		}
 
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
-				$wpdb->esc_like( '_transient_cmxr_' ) . '%',
-				$wpdb->esc_like( '_transient_timeout_cmxr_' ) . '%'
-			)
-		);
-		wp_cache_flush();
+		delete_transient( 'cmxr_active_configs' );
 
 		wp_safe_redirect( add_query_arg( 'cmxr_notice', 'cache_cleared', admin_url( 'admin.php?page=cmxr-settings' ) ) );
 		exit;
@@ -190,9 +181,26 @@ class CMXR_Settings {
 
 		$redirect_base = admin_url( 'admin.php?page=cmxr-settings' );
 
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- tmp_name is a file path, not user content.
-		$tmp = $_FILES['cmxr_import_file']['tmp_name'] ?? '';
-		if ( ! $tmp || ! is_uploaded_file( $tmp ) ) {
+		// Read each $_FILES member individually so every value is sanitized at the point of
+		// use — assigning the raw array would leave unsanitized input in a variable.
+		// Reject anything that isn't a clean, plausibly-sized JSON upload before reading it:
+		// file_get_contents() would otherwise pull an arbitrarily large file into memory.
+		$max_bytes = 5 * MB_IN_BYTES;
+		$error     = isset( $_FILES['cmxr_import_file']['error'] ) ? (int) $_FILES['cmxr_import_file']['error'] : UPLOAD_ERR_NO_FILE;
+		$size      = isset( $_FILES['cmxr_import_file']['size'] ) ? (int) $_FILES['cmxr_import_file']['size'] : 0;
+		$name      = isset( $_FILES['cmxr_import_file']['name'] )
+			? sanitize_file_name( wp_unslash( $_FILES['cmxr_import_file']['name'] ) )
+			: '';
+		$extension = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+
+		// tmp_name is a PHP-generated temp path, not user content. It must not be passed
+		// through wp_unslash()/sanitize_*(), which would corrupt a Windows path; it is
+		// validated with is_uploaded_file() instead.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		$tmp = isset( $_FILES['cmxr_import_file']['tmp_name'] ) ? $_FILES['cmxr_import_file']['tmp_name'] : '';
+
+		if ( UPLOAD_ERR_OK !== $error || ! $tmp || ! is_uploaded_file( $tmp )
+			|| $size <= 0 || $size > $max_bytes || 'json' !== $extension ) {
 			wp_safe_redirect( add_query_arg( 'cmxr_notice', 'import_error', $redirect_base ) );
 			exit;
 		}
@@ -225,7 +233,14 @@ class CMXR_Settings {
 				continue;
 			}
 			$incoming = $item['config'];
+			// A scalar config (or a scalar 'target' inside a v2 config) would fatal on the
+			// array writes below, so reject/normalise the shape before touching it.
+			if ( ! is_array( $incoming ) ) {
+				$failed++;
+				continue;
+			}
 			if ( 2 === (int) ( $incoming['config_version'] ?? 1 ) ) {
+				if ( ! is_array( $incoming['target'] ?? null ) ) $incoming['target'] = array();
 				$incoming['target']['selector'] = CMXR_CPT::unique_target_token( CMXR_CPT::config_target( $incoming ) );
 			} else {
 				$incoming['animation_id'] = CMXR_CPT::unique_target_token( CMXR_CPT::config_target( $incoming ) );
@@ -246,7 +261,13 @@ class CMXR_Settings {
 				$failed++;
 				continue;
 			}
-			update_post_meta( $post_id, '_cmxr_config', wp_json_encode( $clean ) );
+			$encoded = wp_json_encode( $clean );
+			$saved   = is_string( $encoded ) ? update_post_meta( $post_id, '_cmxr_config', $encoded ) : false;
+			if ( false === $saved && get_post_meta( $post_id, '_cmxr_config', true ) !== $encoded ) {
+				wp_delete_post( $post_id, true );
+				$failed++;
+				continue;
+			}
 			$imported++;
 		}
 

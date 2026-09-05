@@ -2,15 +2,18 @@
 <div class="wrap cmxr-wrap">
 
 	<?php
-	CMXR_Dashboard::render_header(
-		__( 'Debug', 'cmxr-canvas-motion-backgrounds' ),
-		'<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
-			. wp_nonce_field( 'cmxr_export', '_wpnonce', true, false )
-			. '<input type="hidden" name="action" value="cmxr_export">'
-			. '<button type="submit" class="button">' . esc_html__( 'Export All Configs (JSON)', 'cmxr-canvas-motion-backgrounds' ) . '</button>'
-		. '</form>'
-	);
+	// The header action slot is filtered through wp_kses_post(), which allows <button>
+	// but strips <form> and <input> — so the export form lives in the page body instead.
+	CMXR_Dashboard::render_header( __( 'Debug', 'cmxr-canvas-motion-backgrounds' ) );
 	?>
+
+	<div class="cmxr-page-card">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<?php wp_nonce_field( 'cmxr_export' ); ?>
+			<input type="hidden" name="action" value="cmxr_export">
+			<button type="submit" class="button"><?php esc_html_e( 'Export All Configs (JSON)', 'cmxr-canvas-motion-backgrounds' ); ?></button>
+		</form>
+	</div>
 
 	<!-- System Info -->
 	<div class="cmxr-page-card">
@@ -75,14 +78,15 @@
 	<!-- Browser Compatibility Info -->
 	<div class="cmxr-page-card">
 		<h2 class="cmxr-section-title"><?php esc_html_e( 'Browser Compatibility', 'cmxr-canvas-motion-backgrounds' ); ?></h2>
-		<p class="description"><?php esc_html_e( 'Checked in browser at runtime. Open browser console on any page with CMXR animations for a detailed report.', 'cmxr-canvas-motion-backgrounds' ); ?></p>
+		<p class="description"><?php esc_html_e( 'The runtime detects optional browser APIs and applies graceful fallbacks.', 'cmxr-canvas-motion-backgrounds' ); ?></p>
 		<table class="widefat fixed striped cmxr-debug-table cmxr-mt-12">
 			<thead><tr><th><?php esc_html_e( 'Feature', 'cmxr-canvas-motion-backgrounds' ); ?></th><th><?php esc_html_e( 'Required', 'cmxr-canvas-motion-backgrounds' ); ?></th></tr></thead>
 			<tbody>
 				<tr><td>Canvas 2D</td><td><?php esc_html_e( 'Yes', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
 				<tr><td>IntersectionObserver</td><td><?php esc_html_e( 'Recommended (graceful fallback)', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
 				<tr><td>ResizeObserver</td><td><?php esc_html_e( 'Recommended (graceful fallback)', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
-				<tr><td>requestAnimationFrame</td><td><?php esc_html_e( 'Yes', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
+				<tr><td>Canvas filter and blend modes</td><td><?php esc_html_e( 'Recommended (graceful fallback)', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
+				<tr><td>requestAnimationFrame</td><td><?php esc_html_e( 'Recommended (graceful fallback)', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
 				<tr><td>pointer events</td><td><?php esc_html_e( 'Optional (interactivity)', 'cmxr-canvas-motion-backgrounds' ); ?></td></tr>
 			</tbody>
 		</table>

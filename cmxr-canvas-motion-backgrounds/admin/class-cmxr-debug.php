@@ -27,10 +27,10 @@ class CMXR_Debug {
 				'raw'       => $raw,
 				'active'    => ! empty( $config['active'] ),
 				'anim_id'   => CMXR_CPT::config_target( $config ),
-				'orb_count' => $is_v2 ? (int) ( $counts['desktop'] ?? 0 ) : count( $config['orbs'] ?? array() ),
+				'orb_count' => $is_v2 ? (int) ( $counts['desktop'] ?? 0 ) : count( is_array( $config['orbs'] ?? null ) ? $config['orbs'] : array() ),
 				'count_label' => $is_v2
 					? sprintf( '%d / %d / %d', (int) ( $counts['mobile'] ?? 0 ), (int) ( $counts['tablet'] ?? 0 ), (int) ( $counts['desktop'] ?? 0 ) )
-					: (string) count( $config['orbs'] ?? array() ),
+					: (string) count( is_array( $config['orbs'] ?? null ) ? $config['orbs'] : array() ),
 				'effect_type' => $is_v2 ? ( $config['effect_type'] ?? '' ) : 'layered-shapes',
 			);
 		}
