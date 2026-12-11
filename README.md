@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating and managing animated canvas motion backgrounds — moving shapes, orbs, and blobs rendered on an HTML5 canvas. Attach to any element by CSS ID — works with Elementor, Gutenberg, Divi, or any theme.
 
-**Current version:** 1.3.1
+**Current version:** 1.4.0 · tested up to WordPress 7.2
 
 ## Features
 
@@ -17,11 +17,11 @@ A WordPress plugin for creating and managing animated canvas motion backgrounds 
 - **Flexible Layout Controls** — independent width/height, rotation, blur, opacity, position, and `%`, `px`, `vw`, or `vh` units that auto-convert when switched
 - **6 Blend Modes** — Screen, Normal, Multiply, Overlay, Lighten, Hard-Light
 - **Responsive Preview** — Fill, Mobile, Tablet, Desktop, and custom canvas sizes with Elementor breakpoint detection
-- **Dashboard Tools** — live preview modal, copy target ID, duplicate, activate/deactivate, edit, and delete actions
+- **Dashboard Tools** — live preview modal, copy target ID, duplicate (copies start inactive), activate/deactivate, edit, and delete actions
 - **Import and Export** — back up or migrate all animations through validated JSON files
 - **REST API** — full CRUD + duplicate/toggle endpoints
-- **Diagnostics and Settings** — configurable DPR cap, visibility threshold, defaults, cache clearing, debug logging, and a diagnostics page when `WP_DEBUG` is enabled
-- **Consistent Admin UI** — shared header, footer, card components, and CSS variables across all pages
+- **Diagnostics and Settings** — configurable DPR cap, visibility threshold, defaults, cache clearing, and a Debug Mode that turns on console logging and a diagnostics page
+- **Consistent Admin UI** — shared header, footer, card components, and CSS variables across all pages, plus a menu icon drawn in the WordPress 7.2 icon style
 - **Performance** — cached active configs, near-viewport engine lazy loading, off-screen pause, DPR cap, bounded color cache, and `prefers-reduced-motion` support
 - **Dynamic Page Support** — automatically initializes and disposes animations after Elementor, AJAX, or SPA DOM changes; `CMXR.refresh()` is available for manual rescans
 - **Publishing Ready** — translatable strings and POT template, GPL-2.0-or-later license, object-level REST capability checks, and sanitized configuration data
@@ -29,7 +29,7 @@ A WordPress plugin for creating and managing animated canvas motion backgrounds 
 
 ## Requirements
 
-- WordPress 6.0+
+- WordPress 6.0+ (tested up to 7.2)
 - PHP 7.4+
 - Elementor (optional — any CSS ID works)
 
@@ -55,12 +55,15 @@ cmxr-canvas-motion-backgrounds/         ← WordPress plugin root
 ├── cmxr-canvas-motion-backgrounds.php  ← entry point (constants, activation hooks)
 ├── uninstall.php                       ← cleanup on uninstall
 ├── readme.txt                          ← WordPress Plugin Directory readme
+├── assets/
+│   ├── icons/motion.svg                ← admin menu icon
+│   └── img/                            ← logos
 ├── admin/
 │   ├── class-cmxr-admin.php            ← menu + asset enqueuing
 │   ├── class-cmxr-dashboard.php        ← animation list + render_header() helper
 │   ├── class-cmxr-configurator.php     ← editor page controller
 │   ├── class-cmxr-settings.php         ← WP Settings API
-│   ├── class-cmxr-debug.php            ← debug/diagnostics page (only when WP_DEBUG)
+│   ├── class-cmxr-debug.php            ← debug/diagnostics page (only when Debug Mode is on)
 │   ├── class-cmxr-explorexr.php        ← ExploreXR promo page
 │   ├── css/
 │   │   ├── admin.css                   ← shared admin styles + CSS variables
@@ -74,6 +77,7 @@ cmxr-canvas-motion-backgrounds/         ← WordPress plugin root
 │   ├── class-cmxr-deactivator.php      ← deactivation handler
 │   ├── class-cmxr-schema.php           ← single source of truth for allowed enum values
 │   ├── class-cmxr-cpt.php              ← CPT registration + sanitize_config()
+│   ├── class-cmxr-template-registry.php ← loads and validates animation templates
 │   ├── class-cmxr-public.php           ← config JSON injection + detect script
 │   └── class-cmxr-rest.php             ← REST API endpoints
 ├── public/
@@ -83,9 +87,12 @@ cmxr-canvas-motion-backgrounds/         ← WordPress plugin root
 │       ├── cmxr-core.js                ← shared orb math + canvas draw (frontend + preview)
 │       ├── cmxr-renderers.js           ← renderer registry + shared host lifecycle (rAF, observers, DPR)
 │       └── cmxr-engine.js              ← frontend bootstrap + dynamic DOM lifecycle
+├── templates/animations/               ← template catalog + JSON definitions
 ├── templates/admin/
 │   ├── dashboard.php
+│   ├── template-library.php
 │   ├── configurator.php
+│   ├── configurator-procedural.php
 │   ├── settings.php
 │   ├── debug.php
 │   ├── explorexr.php
@@ -97,17 +104,21 @@ cmxr-canvas-motion-backgrounds/         ← WordPress plugin root
 
 Base URL: `/wp-json/cmxr/v1`  
 Authentication: WordPress cookie auth + `X-WP-Nonce` header  
-Required capability: `edit_posts`
+Required capability: `edit_posts` for list and create; single-animation routes also check access to that animation
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| GET | `/templates` | List animation templates |
+| GET | `/templates/{slug}` | Get a template definition |
 | GET | `/animations` | List all animations |
 | POST | `/animations` | Create animation |
 | GET | `/animations/{id}` | Get single animation |
 | PUT | `/animations/{id}` | Update animation |
 | DELETE | `/animations/{id}` | Delete animation |
-| POST | `/animations/{id}/duplicate` | Clone animation |
+| POST | `/animations/{id}/duplicate` | Clone animation (inactive copy) |
 | POST | `/animations/{id}/toggle` | Toggle active state |
+
+New and duplicated animations are saved as drafts when the user cannot publish.
 
 ## Layer Ordering
 
@@ -134,7 +145,7 @@ Shapes are rendered on a single HTML5 canvas. Render order determines stacking:
 
 - Configure device-pixel-ratio cap and IntersectionObserver visibility threshold
 - Set default speed, safe margin, and blend mode for new animations
-- Enable debug logging; inspect system/config data through the diagnostics page when `WP_DEBUG` is active
+- Turn on Debug Mode to log to the browser console and open the diagnostics page with system/config data
 - Clear CMXR transient caches
 - Export all animations to JSON or import validated JSON without overwriting existing animations
 
@@ -151,6 +162,16 @@ See [CLAUDE.md](CLAUDE.md) for Claude Code context and [AGENTS.md](AGENTS.md) fo
 Rendering math and drawing live in `public/js/cmxr-core.js` and are shared by the frontend engine, configurator preview, and dashboard preview.
 
 ## Changelog
+
+### 1.4.0
+
+- **Debug Mode** is now the only switch for console logging and the Debug page; `WP_DEBUG` and `SCRIPT_DEBUG` no longer enable them
+- **Security:** duplicating an animation no longer publishes it for users who cannot publish; all copies start inactive
+- New admin menu icon in the WordPress 7.2 icon style, registered through the core icon API on 7.2 with a fallback for older versions
+- CMXR screens hide other plugins' notices with CSS instead of removing their hooks
+- Fixed the cached front-end config not refreshing when an animation's config meta is deleted
+- Removed unneeded rewrite flushes on activation and deactivation
+- Tested up to WordPress 7.2
 
 ### 1.3.1
 
