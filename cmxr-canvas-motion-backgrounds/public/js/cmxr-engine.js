@@ -37,7 +37,7 @@
 				environment: 'frontend',
 				dprCap: settings.dprCap === undefined || settings.dprCap === null ? 1.75 : settings.dprCap,
 				ioThreshold: settings.ioThresh === undefined || settings.ioThresh === null ? 0.01 : settings.ioThresh,
-				debug: !!(settings.debugMode || settings.wpDebug || settings.scriptDebug),
+				debug: !!settings.debugMode,
 			});
 			element.__cmxrReady = true;
 			element.__cmxrDispose = function () {

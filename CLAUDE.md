@@ -28,7 +28,7 @@ WordPress plugin for canvas-based motion backgrounds (animated shapes, orbs, and
 | `CMXR_Dashboard` | `admin/class-cmxr-dashboard.php` | Animation list page. Also contains `static render_header()` / `static render_footer()` shared by all admin pages |
 | `CMXR_Configurator` | `admin/class-cmxr-configurator.php` | Editor page controller |
 | `CMXR_Settings` | `admin/class-cmxr-settings.php` | WP Settings API + `admin_post_*` handlers for export, import, cache clear. Uses static `$hooked` guard — instantiated twice (early in loader + inside `add_menu_pages()`), guard prevents double-registration |
-| `CMXR_Debug` | `admin/class-cmxr-debug.php` | Debug/diagnostic submenu page. Only registered when `WP_DEBUG` is true (`add_menu_pages()` gates it). Export button reuses the canonical `cmxr_export` handler in `CMXR_Settings` |
+| `CMXR_Debug` | `admin/class-cmxr-debug.php` | Debug/diagnostic submenu page. Only registered when the Debug Mode setting is on (`add_menu_pages()` gates it). Export button reuses the canonical `cmxr_export` handler in `CMXR_Settings` |
 | `CMXR_ExploreXR` | `admin/class-cmxr-explorexr.php` | ExploreXR (Free and Premium) promo page |
 | `CMXR_Schema` | `includes/class-cmxr-schema.php` | Single source of truth for allowed enum values (shapes, animation/blend/color/interactivity modes, units). Consumed by `CMXR_CPT::sanitize_config()`, `CMXR_Settings`, and the admin UI `<select>` lists so validation and UI never drift |
 | `CMXR_CPT` | `includes/class-cmxr-cpt.php` | CPT registration + `sanitize_config()` |

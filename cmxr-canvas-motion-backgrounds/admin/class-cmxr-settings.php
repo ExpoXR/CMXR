@@ -351,7 +351,7 @@ class CMXR_Settings {
 			<label>%s</label>',
 			esc_attr( self::OPTION_KEY ),
 			checked( $val, true, false ),
-			esc_html__( 'Output engine debug info to browser console.', 'cmxr-canvas-motion-backgrounds' )
+			esc_html__( 'Log engine debug info to the browser console and show the Debug page. WP_DEBUG does not affect this.', 'cmxr-canvas-motion-backgrounds' )
 		);
 	}
 }

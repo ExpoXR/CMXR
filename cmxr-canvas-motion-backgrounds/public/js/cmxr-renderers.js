@@ -27,11 +27,7 @@
 
 	function report(options, message, error) {
 		if (!options || !options.debug) return;
-		if (window.CMXRDebug && typeof window.CMXRDebug.log === 'function') {
-			window.CMXRDebug.log('[CMXR renderer] ' + message, error || {});
-		} else if (window.console && console.warn) {
-			console.warn('[CMXR] ' + message, error || '');
-		}
+		if (window.CMXRDebug) window.CMXRDebug.log('[CMXR renderer] ' + message, error || {});
 	}
 
 	function schedulerTick(now) {

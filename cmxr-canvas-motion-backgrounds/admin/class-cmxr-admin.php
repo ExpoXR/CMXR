@@ -3,6 +3,31 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 class CMXR_Admin {
 
+	const ICON = 'cmxr/motion';
+
+	/** Icon API exists from WP 7.1; older versions skip this and use the data URI. */
+	public function register_icons() {
+		if ( ! function_exists( 'wp_register_icon_collection' ) ) return;
+		wp_register_icon_collection( 'cmxr', array(
+			'label' => __( 'CMXR', 'cmxr-canvas-motion-backgrounds' ),
+		) );
+		wp_register_icon( self::ICON, array(
+			'label'     => __( 'Motion Background', 'cmxr-canvas-motion-backgrounds' ),
+			'file_path' => CMXR_PLUGIN_DIR . 'assets/icons/motion.svg',
+		) );
+	}
+
+	private static function menu_icon() {
+		// add_menu_page() accepts icon names only from 7.2, the release that added
+		// wp_is_valid_icon_name(). 7.1 can register an icon but not show it here.
+		if ( function_exists( 'wp_is_valid_icon_name' ) && WP_Icons_Registry::get_instance()->is_registered( self::ICON ) ) {
+			return self::ICON;
+		}
+		// Core's svg-painter rewrites fill="…" to match the admin colour scheme.
+		$svg = file_get_contents( CMXR_PLUGIN_DIR . 'assets/icons/motion.svg' );
+		return 'data:image/svg+xml;base64,' . base64_encode( str_replace( 'currentColor', '#a7aaad', $svg ) );
+	}
+
 	public function add_menu_pages() {
 		add_menu_page(
 			__( 'CMXR', 'cmxr-canvas-motion-backgrounds' ),
@@ -10,7 +35,7 @@ class CMXR_Admin {
 			'edit_posts',
 			'cmxr',
 			array( new CMXR_Dashboard(), 'render' ),
-			'dashicons-art',
+			self::menu_icon(),
 			30
 		);
 
@@ -41,8 +66,9 @@ class CMXR_Admin {
 			array( new CMXR_Settings(), 'render' )
 		);
 
-		// Diagnostics page — only registered when WordPress debug is active.
-		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+		// Diagnostics page — only registered when the plugin's Debug Mode is on.
+		$settings = get_option( 'cmxr_settings', array() );
+		if ( ! empty( $settings['debug_mode'] ) ) {
 			add_submenu_page(
 				'cmxr',
 				__( 'Debug', 'cmxr-canvas-motion-backgrounds' ),
@@ -100,22 +126,6 @@ class CMXR_Admin {
 		);
 	}
 
-	/**
-	 * Hide admin notices emitted by WordPress core and other plugins on
-	 * CMXR's own admin screens to keep the branded UI clean. CMXR's
-	 * Settings feedback is rendered via settings_errors() directly in the
-	 * template, so it is unaffected.
-	 */
-	public function suppress_foreign_notices() {
-		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->id, self::page_hooks(), true ) ) return;
-
-		// Only clear third-party clutter from the plugin's own screens. 'all_admin_notices'
-		// and 'user_admin_notices' carry core update, PHP-compatibility and security
-		// notices, and blanket-removing them is discouraged by the .org review guidelines.
-		remove_all_actions( 'admin_notices' );
-	}
-
 	public function enqueue_assets( $hook ) {
 		if ( ! in_array( $hook, self::page_hooks(), true ) ) return;
 
@@ -168,8 +178,6 @@ class CMXR_Admin {
 				'edge'   => CMXR_Schema::POS_PX_MAX_EDGE,
 			),
 			'debugMode' => ! empty( $settings['debug_mode'] ),
-			'wpDebug'   => defined( 'WP_DEBUG' ) && WP_DEBUG,
-			'scriptDebug' => defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG,
 			'strings'   => array(
 				'save'                  => __( 'Save', 'cmxr-canvas-motion-backgrounds' ),
 				'saving'                => __( 'Saving...', 'cmxr-canvas-motion-backgrounds' ),
@@ -183,7 +191,8 @@ class CMXR_Admin {
 				'animationDeactivated'  => __( 'Animation deactivated.', 'cmxr-canvas-motion-backgrounds' ),
 				'active'                => __( 'Active', 'cmxr-canvas-motion-backgrounds' ),
 				'inactive'              => __( 'Inactive', 'cmxr-canvas-motion-backgrounds' ),
-				'duplicatedReloading'   => __( 'Duplicated. Reloading...', 'cmxr-canvas-motion-backgrounds' ),
+				'duplicatedReloading'   => __( 'Duplicated as inactive. Reloading...', 'cmxr-canvas-motion-backgrounds' ),
+				'duplicatedDraft'       => __( 'Duplicated as an inactive draft: you cannot publish. Reloading...', 'cmxr-canvas-motion-backgrounds' ),
 				'animationDeleted'      => __( 'Animation deleted.', 'cmxr-canvas-motion-backgrounds' ),
 				'hideConfig'            => __( 'Hide Config', 'cmxr-canvas-motion-backgrounds' ),
 				'showConfig'            => __( 'Show Config', 'cmxr-canvas-motion-backgrounds' ),

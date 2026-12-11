@@ -12,7 +12,7 @@
 	try { cfg = JSON.parse(cfgEl.textContent || cfgEl.innerHTML); } catch (e) { return; }
 	if (!cfg || !cfg.animations || !cfg.animations.length) return;
 
-	var debug = !!(cfg.settings && (cfg.settings.debugMode || cfg.settings.wpDebug || cfg.settings.scriptDebug));
+	var debug = !!(cfg.settings && cfg.settings.debugMode);
 	window.CMXRDebug = window.CMXRDebug || {
 		enabled: debug,
 		log: function () { if (this.enabled && window.console) console.log.apply(console, arguments); },

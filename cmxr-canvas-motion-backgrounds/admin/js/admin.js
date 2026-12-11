@@ -6,7 +6,7 @@
 	var restUrl = api.restUrl || '';
 	var nonce = api.nonce || '';
 	var strings = api.strings || {};
-	var DEBUG = !!(api.debugMode || api.wpDebug || api.scriptDebug);
+	var DEBUG = !!api.debugMode;
 	var Renderers = window.CMXRRenderers;
 
 	window.CMXRDebug = window.CMXRDebug || {
@@ -112,8 +112,10 @@
 				var postId = btn.getAttribute('data-post-id');
 				apiFetch('/animations/' + postId + '/duplicate', 'POST').then(function (data) {
 					if (data.id) {
-						showNotice(cmxrText('duplicatedReloading', 'Duplicated. Reloading...'));
-						setTimeout(function () { location.reload(); }, 800);
+						showNotice(data.status === 'draft'
+							? cmxrText('duplicatedDraft', 'Duplicated as an inactive draft: you cannot publish. Reloading...')
+							: cmxrText('duplicatedReloading', 'Duplicated as inactive. Reloading...'));
+						setTimeout(function () { location.reload(); }, data.status === 'draft' ? 2500 : 800);
 					}
 				}).catch(showRequestError);
 			});

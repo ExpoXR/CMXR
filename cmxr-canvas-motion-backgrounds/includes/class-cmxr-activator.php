@@ -4,11 +4,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 class CMXR_Activator {
 
 	public static function activate() {
-		// Register CPT so flush_rewrite_rules works
-		require_once CMXR_PLUGIN_DIR . 'includes/class-cmxr-cpt.php';
-		CMXR_CPT::register();
-		flush_rewrite_rules();
-
 		// Set default options if not present (autoload disabled — read on demand)
 		if ( ! get_option( 'cmxr_settings' ) ) {
 			add_option( 'cmxr_settings', array(

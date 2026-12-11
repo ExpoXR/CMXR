@@ -42,6 +42,7 @@ class CMXR_Loader {
 		// is deleted, or its status changes (get_active_configs() only queries 'publish').
 		add_action( 'added_post_meta',        array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
 		add_action( 'updated_post_meta',      array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
+		add_action( 'deleted_post_meta',      array( 'CMXR_CPT', 'bust_config_cache_on_meta' ), 10, 3 );
 		add_action( 'delete_post',            array( 'CMXR_CPT', 'bust_config_cache_on_delete' ) );
 		add_action( 'transition_post_status', array( 'CMXR_CPT', 'bust_config_cache_on_status' ), 10, 3 );
 	}
@@ -53,7 +54,7 @@ class CMXR_Loader {
 		$admin = new CMXR_Admin();
 		add_action( 'admin_menu', array( $admin, 'add_menu_pages' ) );
 		add_action( 'admin_enqueue_scripts', array( $admin, 'enqueue_assets' ) );
-		add_action( 'in_admin_header', array( $admin, 'suppress_foreign_notices' ), 1 );
+		add_action( 'init', array( $admin, 'register_icons' ) );
 	}
 
 	private function define_public_hooks() {

@@ -14,9 +14,9 @@
 	$cmxr_fail_count   = isset( $_GET['cmxr_fail_count'] ) ? absint( $_GET['cmxr_fail_count'] ) : 0;
 
 	if ( 'cache_cleared' === $cmxr_notice ) : ?>
-		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Cache cleared successfully.', 'cmxr-canvas-motion-backgrounds' ); ?></p></div>
+		<div class="notice notice-success is-dismissible cmxr-own-notice"><p><?php esc_html_e( 'Cache cleared successfully.', 'cmxr-canvas-motion-backgrounds' ); ?></p></div>
 	<?php elseif ( 'imported' === $cmxr_notice ) : ?>
-		<div class="notice notice-success is-dismissible">
+		<div class="notice notice-success is-dismissible cmxr-own-notice">
 			<p>
 				<?php
 				printf(
@@ -29,7 +29,7 @@
 			</p>
 		</div>
 	<?php elseif ( 'import_error' === $cmxr_notice ) : ?>
-		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Import failed. Please upload a valid CMXR JSON export file.', 'cmxr-canvas-motion-backgrounds' ); ?></p></div>
+		<div class="notice notice-error is-dismissible cmxr-own-notice"><p><?php esc_html_e( 'Import failed. Please upload a valid CMXR JSON export file.', 'cmxr-canvas-motion-backgrounds' ); ?></p></div>
 	<?php endif; ?>
 
 	<div class="cmxr-page-card">

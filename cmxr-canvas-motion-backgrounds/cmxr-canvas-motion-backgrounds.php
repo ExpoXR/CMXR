@@ -3,11 +3,11 @@
  * Plugin Name:       CMXR — Canvas Motion Backgrounds
  * Plugin URI:        https://expoxr.com/
  * Description:       Create animated HTML5 canvas motion backgrounds with shapes, orbs, blobs, and interactive effects for WordPress, Elementor, Gutenberg, and any theme with a visual editor.
- * Version:           1.3.1
+ * Version:           1.4.0
  * Author:            Ayal Othman
  * Author URI:        https://expoxr.com
  * Requires at least: 6.0
- * Tested up to:      7.1
+ * Tested up to:      7.2
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CMXR_VERSION', '1.3.1' );
+define( 'CMXR_VERSION', '1.4.0' );
 define( 'CMXR_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CMXR_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'CMXR_PLUGIN_FILE', __FILE__ );

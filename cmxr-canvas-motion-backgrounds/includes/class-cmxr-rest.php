@@ -269,21 +269,25 @@ class CMXR_REST {
 		$raw    = get_post_meta( $post->ID, '_cmxr_config', true );
 		$config = $raw ? json_decode( $raw, true ) : array();
 
+		if ( ! is_array( $config ) || ! $config ) {
+			return new WP_Error( 'invalid_config', __( 'Source animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
+		}
+
+		// Same gate as create_animation(): wp_insert_post() checks no capability itself.
+		$status = current_user_can( 'publish_posts' ) ? 'publish' : 'draft';
+		// The copy's new target exists on no page yet, so it must not start out live.
+		$config['active'] = false;
+
 		/* translators: %s: title of the animation being duplicated. */
 		$new_title = sprintf( __( '%s (Copy)', 'cmxr-canvas-motion-backgrounds' ), $post->post_title );
 		$new_id    = wp_insert_post( array(
 			'post_title'  => $new_title,
 			'post_type'   => 'cmxr_animation',
-			'post_status' => 'publish',
+			'post_status' => $status,
 		), true );
 
 		if ( is_wp_error( $new_id ) ) {
 			return $new_id;
-		}
-
-		if ( ! is_array( $config ) || ! $config ) {
-			wp_delete_post( $new_id, true );
-			return new WP_Error( 'invalid_config', __( 'Source animation configuration is invalid.', 'cmxr-canvas-motion-backgrounds' ), array( 'status' => 400 ) );
 		}
 
 		if ( 2 === (int) ( $config['config_version'] ?? 1 ) ) {
@@ -309,7 +313,8 @@ class CMXR_REST {
 		return rest_ensure_response( array(
 			'id'     => $new_id,
 			'title'  => $new_title,
-			'status' => 'publish',
+			'status' => $status,
+			'active' => false,
 		) );
 	}
 

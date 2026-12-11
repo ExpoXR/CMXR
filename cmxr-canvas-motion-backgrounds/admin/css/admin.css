@@ -972,3 +972,17 @@
 		width: min(180px, 52vw);
 	}
 }
+
+/* Hide foreign notices on CMXR screens only (this stylesheet loads nowhere else).
+   They stay in the DOM and still show on every other admin page.
+   First four: before core's common.js moves them into .wrap, to avoid a flash. */
+#wpbody-content > .notice,
+#wpbody-content > .updated,
+#wpbody-content > .error,
+#wpbody-content > .update-nag,
+.cmxr-wrap > .notice:not(.settings-error):not(.cmxr-own-notice),
+.cmxr-wrap > .updated:not(.settings-error),
+.cmxr-wrap > .error:not(.settings-error),
+.cmxr-wrap > .update-nag {
+	display: none;
+}

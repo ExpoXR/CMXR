@@ -30,7 +30,7 @@
 	var settings   = raw.settings || {};
 	var adminApi   = window.CMXRAdmin || {};
 	var strings    = adminApi.strings || {};
-	var DEBUG      = !!(settings.debug_mode || adminApi.debugMode || adminApi.wpDebug || adminApi.scriptDebug);
+	var DEBUG      = !!(settings.debug_mode || adminApi.debugMode);
 	// admin.js (a declared dependency of this handle) installs window.CMXRDebug; the
 	// no-op fallback only covers the handle being loaded on its own.
 	var NOOP = function () {};
